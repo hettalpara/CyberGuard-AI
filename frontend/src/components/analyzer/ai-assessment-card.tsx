@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { 
   Sparkles, 
   Bot, 
@@ -11,7 +11,10 @@ import {
   ArrowRight, 
   ShieldCheck, 
   HelpCircle,
-  Info
+  Info,
+  ChevronDown,
+  ChevronUp,
+  Terminal
 } from "lucide-react";
 import type { AIAnalysisData } from "@/services/analyzer.service";
 
@@ -24,6 +27,62 @@ interface AiAssessmentCardProps {
   riskScore: number | null;
   confidence?: number;
   url?: string;
+  overrideTriggered?: boolean;
+  overrideReason?: string | null;
+  overrideType?: string | null;
+  calculationMethod?: string;
+  safeBrowsing?: {
+    available: boolean;
+    status: string;
+    threatTypes?: string[];
+    isMalicious: boolean;
+    error?: string;
+  };
+  virusTotal?: {
+    available: boolean;
+    status: string;
+    malicious: number;
+    suspicious: number;
+    total: number;
+    detectionRatio: string;
+    error?: string;
+  };
+  urlhaus?: {
+    available: boolean;
+    status: string;
+    queryStatus: string;
+    threatType?: string;
+    tags?: string[];
+    isMalicious: boolean;
+    error?: string;
+  };
+  urlIntelligence?: {
+    available: boolean;
+    score: number | null;
+    riskLevel: string;
+    status: string;
+    indicators: any[];
+    explanation: string;
+    reasons: string[];
+  };
+  ssl?: {
+    valid: boolean;
+    issuer: string;
+    validDaysRemaining: number;
+    status: string;
+  };
+  sslAnalysis?: {
+    available: boolean;
+    protocol: string;
+    certificateStatus: string;
+    score: number | null;
+    riskLevel: string;
+    status: string;
+    issuer?: string;
+    explanation: string;
+    reasons: string[];
+    error?: string;
+  };
   isLoading?: boolean;
   isError?: boolean;
   onRetry?: () => void;
@@ -37,33 +96,65 @@ export function AiAssessmentCard({
   threatLevel = "SAFE",
   riskScore = 0,
   confidence = 80,
+  overrideTriggered = false,
+  overrideReason = null,
+  overrideType = null,
+  calculationMethod,
+  safeBrowsing,
+  virusTotal,
+  urlhaus,
+  urlIntelligence,
+  ssl,
+  sslAnalysis,
   isLoading = false,
   isError = false,
   onRetry,
   onAskAi,
 }: AiAssessmentCardProps) {
+  const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
+
   const safeThreatLevel = typeof threatLevel === "string" ? threatLevel.toUpperCase() : "SAFE";
   const isAiUnavailable = isError || (aiAnalysis && aiAnalysis.available === false);
+
+  const getRiskBadgeColor = (level: string) => {
+    switch (level) {
+      case "CRITICAL":
+        return { bg: "rgba(239,68,68,0.14)", border: "rgba(239,68,68,0.4)", text: "var(--red)" };
+      case "HIGH":
+        return { bg: "rgba(249,115,22,0.14)", border: "rgba(249,115,22,0.4)", text: "#fb923c" };
+      case "MODERATE":
+        return { bg: "rgba(245,158,11,0.14)", border: "rgba(245,158,11,0.4)", text: "var(--amber)" };
+      case "LOW":
+        return { bg: "rgba(59,130,246,0.14)", border: "rgba(59,130,246,0.4)", text: "var(--blue)" };
+      case "SAFE":
+        return { bg: "rgba(22,199,132,0.14)", border: "rgba(22,199,132,0.4)", text: "var(--green)" };
+      default:
+        return { bg: "rgba(148,163,184,0.14)", border: "rgba(148,163,184,0.35)", text: "var(--muted)" };
+    }
+  };
+  const riskBadgeStyle = getRiskBadgeColor(safeThreatLevel);
 
   // Derive human-readable content with safe fallbacks
   const summary =
     aiAnalysis?.summary ||
     aiExplanation ||
     (safeThreatLevel === "SAFE"
-      ? "No immediate security threats were identified for this URL across active security providers."
-      : `This URL carries a ${safeThreatLevel.toLowerCase()} security risk based on automated indicators.`);
+      ? "No known threats were detected by the available security checks for this URL. However, clean checks do not guarantee complete safety, so always verify the website before sharing sensitive details."
+      : `The scan classified this URL as ${safeThreatLevel.toLowerCase()} risk based on the recorded security checks.`);
 
   const whatItMeans =
     aiAnalysis?.whatItMeans ||
     aiAnalysis?.explanation ||
     (safeThreatLevel === "SAFE"
-      ? "The security providers did not identify this URL as malicious, and standard security checks passed."
-      : "Automated analysis identified risk signals such as domain heuristics, unencrypted connection, or provider flags.");
+      ? "Active threat databases did not flag this URL, and the available connection and URL structure checks did not find significant warning signs."
+      : "Automated checks identified warning signs in threat intelligence feeds, URL structure, or connection security that warrant caution.");
 
   const whyItMatters = aiAnalysis?.whyItMatters;
 
   const rawIndicators = Array.isArray(aiAnalysis?.keyIndicators) ? aiAnalysis.keyIndicators : [];
   const keyIndicators = rawIndicators.filter((k) => typeof k === "string" && k.trim().length > 0);
+  const primaryIndicator = keyIndicators.length > 0 ? keyIndicators[0] : null;
+  const secondaryIndicators = keyIndicators.slice(1);
 
   const rawRecs =
     Array.isArray(aiAnalysis?.recommendedActions) && aiAnalysis.recommendedActions.length > 0
@@ -73,13 +164,32 @@ export function AiAssessmentCard({
       : [
           "Avoid entering passwords or personal information unless verified.",
           "Verify the domain in the browser bar before opening the website.",
-          "Prefer official websites and HTTPS versions."
+          "Prefer official websites and HTTPS connections."
         ];
   const recommendations = rawRecs.filter((r) => typeof r === "string" && r.trim().length > 0);
 
   const userSafetyMessage =
     aiAnalysis?.userSafetyMessage ||
-    "A clean result does not guarantee that a URL is completely safe. Always verify domain legitimacy before entering sensitive credentials.";
+    "No known threats were detected by the available checks, or results may be incomplete. Always verify domain legitimacy before entering sensitive credentials.";
+
+  // Collect unavailable/failed providers for Technical Details
+  const providerFailures: string[] = [];
+  if (safeBrowsing && (!safeBrowsing.available || safeBrowsing.status === "UNAVAILABLE" || safeBrowsing.status === "ERROR")) {
+    providerFailures.push(`Google Safe Browsing: ${safeBrowsing.error || safeBrowsing.status}`);
+  }
+  if (virusTotal && (!virusTotal.available || virusTotal.status === "UNAVAILABLE" || virusTotal.status === "ERROR")) {
+    providerFailures.push(`VirusTotal: ${virusTotal.error || virusTotal.status}`);
+  }
+  if (urlhaus && (!urlhaus.available || urlhaus.status === "UNAVAILABLE" || urlhaus.status === "ERROR")) {
+    providerFailures.push(`URLhaus: ${urlhaus.error || urlhaus.status}`);
+  }
+  if (sslAnalysis && (!sslAnalysis.available || sslAnalysis.status === "UNAVAILABLE" || sslAnalysis.status === "ERROR")) {
+    providerFailures.push(`SSL/TLS Analysis: ${sslAnalysis.error || sslAnalysis.status}`);
+  }
+
+  const hasTechnicalData = Boolean(
+    safeBrowsing || virusTotal || urlhaus || urlIntelligence || ssl || sslAnalysis || riskScore !== null
+  );
 
   return (
     <div className="card-cg ai-panel-cg" style={{ width: "100%", overflow: "hidden" }}>
@@ -128,20 +238,19 @@ export function AiAssessmentCard({
             <Sparkles size={12} />
             <span>Gemini AI</span>
           </span>
-          {riskScore !== null && (
-            <span 
-              className="badge-cg" 
-              style={{ 
-                fontSize: 10.5, 
-                fontWeight: 600, 
-                background: "rgba(255,255,255,0.04)", 
-                border: "1px solid var(--line)",
-                color: "var(--muted)"
-              }}
-            >
-              Authoritative Risk: <strong style={{ color: "var(--foreground)" }}>{riskScore}/100 ({safeThreatLevel})</strong>
-            </span>
-          )}
+          <span 
+            className="badge-cg" 
+            style={{ 
+              fontSize: 11, 
+              fontWeight: 700, 
+              background: riskBadgeStyle.bg, 
+              border: `1px solid ${riskBadgeStyle.border}`,
+              color: riskBadgeStyle.text,
+              padding: "4px 10px"
+            }}
+          >
+            {riskScore !== null ? `Risk: ${riskScore}/100 · ${safeThreatLevel}` : `Risk: ${safeThreatLevel}`}
+          </span>
         </div>
       </div>
 
@@ -252,47 +361,72 @@ export function AiAssessmentCard({
               </p>
             </div>
 
-            {/* Section 2: What does this result mean? */}
+            {/* Section 2: What Does This Result Mean? */}
             <div>
               <h4 style={{ margin: "0 0 6px", fontSize: 13, fontWeight: 700, color: "var(--foreground)", display: "flex", alignItems: "center", gap: 6 }}>
                 <HelpCircle size={15} style={{ color: "var(--blue)" }} />
-                <span>What does this result mean?</span>
+                <span>What Does This Result Mean?</span>
               </h4>
               <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.65, color: "var(--foreground)", opacity: 0.9 }}>
                 {whatItMeans}
               </p>
             </div>
 
-            {/* Section 3: Why It Matters & Key Indicators */}
+            {/* Section 3: Why Was This URL Flagged? */}
             <div>
               <h4 style={{ margin: "0 0 6px", fontSize: 13, fontWeight: 700, color: "var(--foreground)", display: "flex", alignItems: "center", gap: 6 }}>
                 <ShieldAlert size={15} style={{ color: safeThreatLevel === "SAFE" ? "var(--green)" : "var(--amber)" }} />
-                <span>Why this matters & key indicators</span>
+                <span>Why Was This URL Flagged?</span>
               </h4>
               {whyItMatters && (
-                <p style={{ margin: "0 0 8px", fontSize: 12, lineHeight: 1.6, color: "var(--muted)" }}>
+                <p style={{ margin: "0 0 10px", fontSize: 12, lineHeight: 1.6, color: "var(--muted)" }}>
                   {whyItMatters}
                 </p>
               )}
-              {keyIndicators.length > 0 ? (
-                <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 6 }}>
-                  {keyIndicators.map((ind, i) => (
-                    <li 
-                      key={`ind-${i}`} 
-                      style={{ 
-                        display: "flex", 
-                        alignItems: "flex-start", 
-                        gap: 8, 
-                        fontSize: 12, 
-                        lineHeight: 1.5,
-                        color: "var(--foreground)"
-                      }}
-                    >
-                      <span style={{ color: "#c084fc", fontWeight: 700 }}>•</span>
-                      <span>{ind}</span>
-                    </li>
-                  ))}
-                </ul>
+              {primaryIndicator ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {/* Highlighted Most Important Finding */}
+                  <div
+                    style={{
+                      padding: "10px 14px",
+                      borderRadius: 8,
+                      background: safeThreatLevel === "SAFE" ? "rgba(22,199,132,0.08)" : "rgba(245,158,11,0.09)",
+                      border: `1px solid ${safeThreatLevel === "SAFE" ? "rgba(22,199,132,0.28)" : "rgba(245,158,11,0.3)"}`,
+                      fontSize: 12.5,
+                      lineHeight: 1.55,
+                      color: "var(--foreground)",
+                      fontWeight: 500,
+                      display: "flex",
+                      alignItems: "flex-start",
+                      gap: 8,
+                    }}
+                  >
+                    <span style={{ color: safeThreatLevel === "SAFE" ? "var(--green)" : "var(--amber)", fontWeight: 800 }}>•</span>
+                    <span>{primaryIndicator}</span>
+                  </div>
+
+                  {secondaryIndicators.length > 0 && (
+                    <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+                      {secondaryIndicators.map((ind, i) => (
+                        <li 
+                          key={`ind-${i}`} 
+                          style={{ 
+                            display: "flex", 
+                            alignItems: "flex-start", 
+                            gap: 8, 
+                            fontSize: 12, 
+                            lineHeight: 1.5,
+                            color: "var(--foreground)",
+                            paddingLeft: 4
+                          }}
+                        >
+                          <span style={{ color: "#c084fc", fontWeight: 700 }}>•</span>
+                          <span>{ind}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               ) : (
                 <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
                   Verified multi-source intelligence feeds confirmed the current rating.
@@ -300,11 +434,11 @@ export function AiAssessmentCard({
               )}
             </div>
 
-            {/* Section 4: What should you do? */}
+            {/* Section 4: What Should You Do? */}
             <div>
               <h4 style={{ margin: "0 0 8px", fontSize: 13, fontWeight: 700, color: "var(--foreground)", display: "flex", alignItems: "center", gap: 6 }}>
                 <CheckCircle2 size={15} style={{ color: "var(--green)" }} />
-                <span>What should you do?</span>
+                <span>What Should You Do?</span>
               </h4>
               <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 6 }}>
                 {recommendations.map((rec, i) => (
@@ -344,6 +478,120 @@ export function AiAssessmentCard({
               <ShieldCheck size={15} style={{ color: "var(--blue)", marginTop: 2, flexShrink: 0 }} />
               <span>{userSafetyMessage}</span>
             </div>
+
+            {/* Section 6: Optional Expandable Technical Details */}
+            {hasTechnicalData && (
+              <div
+                style={{
+                  border: "1px solid var(--line)",
+                  borderRadius: 9,
+                  background: "rgba(255,255,255,0.02)",
+                  overflow: "hidden",
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setShowTechnicalDetails((prev) => !prev)}
+                  aria-expanded={showTechnicalDetails}
+                  style={{
+                    width: "100%",
+                    padding: "10px 14px",
+                    background: "none",
+                    border: "none",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    cursor: "pointer",
+                    color: "var(--foreground)",
+                    fontSize: 12,
+                    fontWeight: 600,
+                  }}
+                >
+                  <span style={{ display: "flex", alignItems: "center", gap: 7 }}>
+                    <Terminal size={14} style={{ color: "var(--muted)" }} />
+                    <span>Technical Details</span>
+                  </span>
+                  <span style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, color: "var(--muted)" }}>
+                    <span>{showTechnicalDetails ? "Hide" : "Show"}</span>
+                    {showTechnicalDetails ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                  </span>
+                </button>
+
+                {showTechnicalDetails && (
+                  <div
+                    style={{
+                      padding: "12px 14px",
+                      borderTop: "1px solid var(--line)",
+                      fontSize: 11.5,
+                      lineHeight: 1.6,
+                      color: "var(--muted)",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 10,
+                    }}
+                  >
+                    <div>
+                      <strong style={{ color: "var(--foreground)" }}>Risk Score & Classification:</strong>{" "}
+                      {riskScore !== null ? `${riskScore}/100` : "INCONCLUSIVE"} · {safeThreatLevel} (Confidence: {confidence}%, Method: {calculationMethod || "WEIGHTED_CALCULATION"})
+                    </div>
+
+                    <div>
+                      <strong style={{ color: "var(--foreground)" }}>Override Conditions:</strong>{" "}
+                      {overrideTriggered
+                        ? `Triggered (${overrideType || "OVERRIDE"}) — ${overrideReason || "Critical threat detected"}`
+                        : "None triggered (standard weighted scoring applied)"}
+                    </div>
+
+                    <div>
+                      <strong style={{ color: "var(--foreground)" }}>Threat Intelligence Responses:</strong>
+                      <ul style={{ margin: "4px 0 0", paddingLeft: 18, display: "flex", flexDirection: "column", gap: 3 }}>
+                        {safeBrowsing && (
+                          <li>
+                            Google Safe Browsing: {safeBrowsing.available ? (safeBrowsing.isMalicious ? `Flagged (${safeBrowsing.threatTypes?.join(", ") || "Threat"})` : "No threat matched") : `Unavailable (${safeBrowsing.status})`}
+                          </li>
+                        )}
+                        {virusTotal && (
+                          <li>
+                            VirusTotal: {virusTotal.available ? `${virusTotal.detectionRatio || `${virusTotal.malicious}/${virusTotal.total}`} engines flagged (${virusTotal.malicious} malicious, ${virusTotal.suspicious} suspicious)` : `Unavailable (${virusTotal.status})`}
+                          </li>
+                        )}
+                        {urlhaus && (
+                          <li>
+                            URLhaus: {urlhaus.available ? (urlhaus.isMalicious ? `Listed (${urlhaus.queryStatus}${urlhaus.threatType ? `, ${urlhaus.threatType}` : ""})` : `Not listed (${urlhaus.queryStatus})`) : `Unavailable (${urlhaus.status})`}
+                          </li>
+                        )}
+                      </ul>
+                    </div>
+
+                    {urlIntelligence && (
+                      <div>
+                        <strong style={{ color: "var(--foreground)" }}>URL Structure Indicators:</strong>{" "}
+                        {urlIntelligence.reasons && urlIntelligence.reasons.length > 0
+                          ? urlIntelligence.reasons.join("; ")
+                          : `No suspicious URL patterns detected (Score: ${urlIntelligence.score ?? "N/A"})`}
+                      </div>
+                    )}
+
+                    {(ssl || sslAnalysis) && (
+                      <div>
+                        <strong style={{ color: "var(--foreground)" }}>HTTPS / TLS Findings:</strong>{" "}
+                        {sslAnalysis?.explanation ||
+                          (ssl?.valid
+                            ? `Valid HTTPS certificate (${ssl.issuer || "Trusted CA"})`
+                            : `Unencrypted or unverified connection (${ssl?.status || sslAnalysis?.status || "HTTP / Invalid"})`)}
+                      </div>
+                    )}
+
+                    {providerFailures.length > 0 && (
+                      <div style={{ color: "var(--amber)" }}>
+                        <strong>Unavailable / Failed Providers (treated as unknown, not clean):</strong>{" "}
+                        {providerFailures.join("; ")}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Section 6: Action Footer with [ Ask AI About This Scan ] Button */}
             <div 

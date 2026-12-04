@@ -306,6 +306,8 @@ export async function performUrlAnalysis(params: PerformScanParams): Promise<ISc
           match: urlhaus.match,
           threatType: urlhaus.threatType,
           tags: urlhaus.tags,
+          reason: urlhaus.reason,
+          error: urlhaus.error,
         },
         virusTotal: {
           checked: virusTotal.checked,

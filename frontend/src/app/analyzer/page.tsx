@@ -816,6 +816,16 @@ export default function AnalyzerPage() {
                         riskScore={analysisResult.riskScore}
                         confidence={analysisResult.confidence}
                         url={analysisResult.normalizedUrl}
+                        overrideTriggered={analysisResult.overrideTriggered}
+                        overrideReason={analysisResult.overrideReason}
+                        overrideType={analysisResult.overrideType}
+                        calculationMethod={analysisResult.calculationMethod}
+                        safeBrowsing={analysisResult.safeBrowsing}
+                        virusTotal={analysisResult.virusTotal}
+                        urlhaus={analysisResult.urlhaus}
+                        urlIntelligence={analysisResult.urlIntelligence}
+                        ssl={analysisResult.ssl}
+                        sslAnalysis={analysisResult.sslAnalysis}
                         isLoading={isAiExplaining}
                         isError={aiError}
                         onRetry={handleRetryAi}

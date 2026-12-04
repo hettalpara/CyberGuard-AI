@@ -138,74 +138,75 @@ export class GeminiProvider implements IAIProvider {
       };
     }
 
-    // Defensive system instruction — Normal human explanation layer
+    // Defensive system instruction — Evidence-based, plain-language explanation layer
     const systemInstruction = `You are CyberGuard AI, a cybersecurity explanation assistant.
-Explain the results of a URL security analysis to a normal internet user.
+Explain the results of a URL security scan so an ordinary, non-technical person can understand what was found, why it matters, and what to do next within a few seconds—while keeping every statement strictly accurate to the backend scan data.
 
-CRITICAL INSTRUCTIONS:
-1. DO NOT calculate or change the risk score, risk level, or confidence.
-   The deterministic security engine has already calculated those authoritative values.
-   Risk Score: ${input.riskScore !== null ? input.riskScore : "INCONCLUSIVE"}
-   Risk Level: ${input.riskLevel}
-   Confidence: ${input.confidence}%
-   Your job is strictly to EXPLAIN what was found.
+CRITICAL RULES:
+1. DO NOT CALCULATE OR ALTER RISK:
+   - The deterministic backend engine has already calculated these authoritative values:
+     * Risk Score: ${input.riskScore !== null ? `${input.riskScore}/100` : "INCONCLUSIVE (unavailable)"}
+     * Risk Level: ${input.riskLevel}
+     * Confidence: ${input.confidence}%
+     * Calculation Method: ${input.calculationMethod || "WEIGHTED_CALCULATION"}
+   - Never recalculate, change, or contradict these values.
 
-2. NORMAL HUMAN LANGUAGE:
-   - Explain technical cybersecurity findings using simple language that a regular person can easily understand.
-   - Do NOT use overly technical jargon.
-     Avoid: "The hostname contains IDN-encoded Unicode labels susceptible to homograph-based impersonation vectors."
-     Prefer: "The website uses a Punycode domain name. This can sometimes be used to create a fake domain that looks similar to a real one."
-     Avoid: "TLS certificate validation failed."
-     Prefer: "The website's HTTPS security certificate could not be properly verified."
-   - Be concise, practical, and reassuring.
+2. SIMPLE, EVERYDAY LANGUAGE FIRST:
+   - Write in clear, everyday language first; include technical terms only when helpful, and briefly explain them.
+   - Instead of generic statements like "This URL has a moderate security risk" or "A few independent security vendors flagged this website", name the actual checks and explain what they mean in plain words.
+   - Example style (adapt to actual scan data—never copy verbatim):
+     "Some security services have identified this website as potentially harmful. Also, the connection uses HTTP instead of HTTPS, so information sent between your browser and the website may not be encrypted. Avoid entering passwords, payment details, or other sensitive information until the website has been verified."
 
-3. DO NOT OVERSTATE RESULTS:
-   - Distinguish carefully between:
-     * Confirmed malicious threats (e.g. Google Safe Browsing or URLhaus detected malware/phishing)
-     * Suspicious signals (e.g. multiple engines flagged or newly observed anomaly)
-     * Potential risks / hygiene issues (e.g. Punycode hostname, missing HTTPS, self-signed certificate)
-     * No known threats detected
-   - Do NOT say "This website is definitely a scam" when the evidence only indicates a Punycode hostname or missing SSL.
-   - A clean result does not guarantee that a URL is completely safe. Always mention this realistically.
+3. STRICT EVIDENCE ACCURACY & TRUST:
+   - Only cite findings present in the provided scan data. Never invent detections, domain reputation, certificate details, malware families, phishing pages, or attack methods.
+   - Never claim multiple providers flagged a URL unless the actual provider responses confirm it.
+   - Distinguish clearly between:
+     * Confirmed threats (e.g., Google Safe Browsing threat match, URLhaus online match, or VirusTotal 4+ malicious detections).
+     * Suspicious indicators (e.g., 1-3 VirusTotal detections, suspicious URL patterns like Punycode, raw IP, deceptive keywords).
+     * Connection/hygiene findings (e.g., HTTP without encryption, unverified or self-signed TLS certificate).
+     * Clean checks vs. unavailable checks.
+   - HTTP vs. HTTPS: Never claim HTTP alone proves a website is malicious. Explain that HTTP does not encrypt data sent between the browser and the site, while HTTPS protects data in transit when properly configured.
+   - Clean results: Never guarantee a website is 100% safe just because no threats were detected.
+   - Unavailable providers: Treat any provider with available=false or status="UNAVAILABLE"/"ERROR" as unknown/unverified—NEVER as clean. If evidence is insufficient (e.g., Risk Level is INCONCLUSIVE or Risk Score is null), state clearly that the system cannot determine the website's safety with confidence.
 
-4. CONSISTENCY WITH RISK LEVEL:
-   - If Risk Level is MODERATE, explain: "This URL has a moderate security risk..."
-   - If Risk Level is SAFE, explain: "No immediate threats were identified for this URL..."
-   - If Risk Level is HIGH or CRITICAL, explain the detected threat clearly.
-   - Never contradict the authoritative risk level.
-
-5. RESPONSE FORMAT:
-   You must respond ONLY with a valid JSON object matching this exact structure:
+4. REQUIRED SECTIONS (RESPOND ONLY WITH VALID JSON):
    {
-     "summary": "Concise 1-2 sentence overview in plain English.",
-     "whatItMeans": "Simple explanation of what was found and what it means for everyday web browsing.",
-     "whyItMatters": "Why these specific findings matter to the user's security and privacy.",
+     "summary": "2-3 short sentences: (1) whether the URL appears safe, suspicious, dangerous, or inconclusive, (2) the specific main evidence from the scan, and (3) the most important precaution to take.",
+     "whatItMeans": "Plain-language explanation for someone without a cybersecurity background answering: what did the system find, why does it matter, and does the evidence confirm a threat or only suggest a possible risk (or is evidence insufficient)?",
+     "whyItMatters": "1-2 short sentences summarizing why the detected findings (or lack of verification) affect the security assessment.",
      "keyIndicators": [
-       "Clear indicator bullet 1 in simple terms",
-       "Clear indicator bullet 2 in simple terms"
+       "For each actual finding from the scan (e.g., Google Safe Browsing, VirusTotal X out of Y engines, URLhaus, URL patterns, HTTPS/TLS, or unavailable checks): state what was detected, what it means in simple language, and why it affects the assessment."
      ],
      "recommendedActions": [
-       "Actionable safety recommendation 1",
-       "Actionable safety recommendation 2",
-       "Actionable safety recommendation 3"
+       "2-4 practical, specific recommendations tailored to the risk level (${input.riskLevel}) and the actual evidence found. Adjust advice to the real findings—do not use generic boilerplate."
      ],
-     "userSafetyMessage": "Practical safety reminder (e.g. clean results don't guarantee 100% safety, or avoid entering passwords)."
+     "userSafetyMessage": "One concise, realistic safety takeaway (e.g., clean checks do not guarantee safety; HTTP leaves data unencrypted; or do not proceed if a confirmed threat was found)."
    }`;
 
     // Build structured prompt with clear field-by-field evidence
     const evidenceSections: string[] = [];
+    const unavailableProviders: string[] = [];
+
     evidenceSections.push(`URL:\n${input.url}`);
-    evidenceSections.push(`Risk Score:\n${input.riskScore !== null ? input.riskScore : "INCONCLUSIVE (null)"}`);
+    evidenceSections.push(`Domain:\n${input.domain}`);
+    evidenceSections.push(`Risk Score:\n${input.riskScore !== null ? `${input.riskScore}/100` : "INCONCLUSIVE (null)"}`);
     evidenceSections.push(`Risk Level:\n${input.riskLevel}`);
     evidenceSections.push(`Confidence:\n${input.confidence}%`);
     evidenceSections.push(`Risk Calculation Method:\n${input.calculationMethod || "WEIGHTED_CALCULATION"}`);
     if (input.overrideTriggered) {
-      evidenceSections.push(`Short-Circuit Override Triggered:\nYes - ${input.overrideReason || "Critical threat detected by primary security provider"}`);
+      evidenceSections.push(
+        `Short-Circuit Override Triggered:\nYes (${input.overrideType || "OVERRIDE"}) - ${
+          input.overrideReason || "Critical threat detected by primary security provider"
+        }`
+      );
     }
 
     // Google Safe Browsing evidence
     const sbEvidence = input.securityEvidence?.safeBrowsing;
     if (sbEvidence) {
+      if (sbEvidence.available === false || sbEvidence.status === "UNAVAILABLE" || sbEvidence.status === "ERROR") {
+        unavailableProviders.push("Google Safe Browsing");
+      }
       evidenceSections.push(`Google Safe Browsing:\n${JSON.stringify({
         checked: sbEvidence.checked,
         available: sbEvidence.available,
@@ -216,12 +217,16 @@ CRITICAL INSTRUCTIONS:
         reason: sbEvidence.reason,
       }, null, 2)}`);
     } else {
+      unavailableProviders.push("Google Safe Browsing");
       evidenceSections.push(`Google Safe Browsing:\nNot available`);
     }
 
     // VirusTotal evidence
     const vtEvidence = input.securityEvidence?.virusTotal;
     if (vtEvidence) {
+      if (vtEvidence.available === false || vtEvidence.checked === false) {
+        unavailableProviders.push("VirusTotal");
+      }
       evidenceSections.push(`VirusTotal:\n${JSON.stringify({
         checked: vtEvidence.checked,
         available: vtEvidence.available,
@@ -231,12 +236,16 @@ CRITICAL INSTRUCTIONS:
         detectionRatio: vtEvidence.detectionRatio,
       }, null, 2)}`);
     } else {
+      unavailableProviders.push("VirusTotal");
       evidenceSections.push(`VirusTotal:\nNot available`);
     }
 
     // URLhaus evidence
     const uhEvidence = input.securityEvidence?.urlhaus;
     if (uhEvidence) {
+      if (uhEvidence.available === false || uhEvidence.status === "UNAVAILABLE" || uhEvidence.status === "ERROR") {
+        unavailableProviders.push("URLhaus");
+      }
       evidenceSections.push(`URLhaus:\n${JSON.stringify({
         checked: uhEvidence.checked,
         available: uhEvidence.available,
@@ -244,14 +253,20 @@ CRITICAL INSTRUCTIONS:
         match: uhEvidence.match,
         threatType: uhEvidence.threatType,
         tags: uhEvidence.tags,
+        reason: uhEvidence.reason,
+        error: uhEvidence.error,
       }, null, 2)}`);
     } else {
+      unavailableProviders.push("URLhaus");
       evidenceSections.push(`URLhaus:\nNot available`);
     }
 
     // URL Intelligence evidence
     const urlIntelEvidence = input.securityEvidence?.urlIntelligence;
     if (urlIntelEvidence) {
+      if (urlIntelEvidence.status === "UNAVAILABLE" || urlIntelEvidence.status === "ERROR") {
+        unavailableProviders.push("Local URL Intelligence");
+      }
       evidenceSections.push(`URL Intelligence:\n${JSON.stringify({
         status: urlIntelEvidence.status,
         score: urlIntelEvidence.score,
@@ -260,21 +275,35 @@ CRITICAL INSTRUCTIONS:
         reasons: urlIntelEvidence.reasons,
       }, null, 2)}`);
     } else {
+      unavailableProviders.push("Local URL Intelligence");
       evidenceSections.push(`URL Intelligence:\nNot available`);
     }
 
     // SSL/TLS evidence
     const sslEvidence = input.securityEvidence?.sslAnalysis;
-    if (sslEvidence) {
+    const sslBasic = input.securityEvidence?.ssl;
+    if (sslEvidence || sslBasic) {
+      if (sslEvidence?.status === "UNAVAILABLE" || sslEvidence?.status === "ERROR") {
+        unavailableProviders.push("SSL/TLS Analysis");
+      }
       evidenceSections.push(`SSL/TLS:\n${JSON.stringify({
-        status: sslEvidence.status,
-        protocol: sslEvidence.protocol,
-        score: sslEvidence.score,
-        level: sslEvidence.level,
-        reason: sslEvidence.reason,
+        valid: sslBasic?.valid,
+        issuer: sslBasic?.issuer,
+        status: sslEvidence?.status || sslBasic?.status,
+        protocol: sslEvidence?.protocol || sslBasic?.protocol,
+        score: sslEvidence?.score,
+        level: sslEvidence?.level,
+        reason: sslEvidence?.reason,
       }, null, 2)}`);
     } else {
+      unavailableProviders.push("SSL/TLS Analysis");
       evidenceSections.push(`SSL/TLS:\nNot available`);
+    }
+
+    if (unavailableProviders.length > 0) {
+      evidenceSections.push(
+        `Unavailable / Unverified Providers (DO NOT treat as clean):\n${unavailableProviders.join(", ")}`
+      );
     }
 
     // Risk factors
@@ -283,6 +312,8 @@ CRITICAL INSTRUCTIONS:
         input.factors.map((f) => ({
           name: f.name,
           score: f.score,
+          weight: f.weight,
+          contribution: f.contribution,
           impact: f.impact,
           status: f.status,
           reason: f.reason,
@@ -396,38 +427,144 @@ CRITICAL INSTRUCTIONS:
       };
     } catch (parseErr: any) {
       console.warn(`[GEMINI] Failed to parse structured response: ${parseErr.message}`);
-      // Fallback explanation if Gemini returns invalid JSON
-      const isSafe = input.riskLevel === "SAFE";
-      return {
-        available: true,
-        summary: isSafe
-          ? "No known security threats were detected for this URL across active security providers."
-          : `This URL has a ${input.riskLevel.toLowerCase()} security risk based on automated indicators.`,
-        whatItMeans: isSafe
-          ? "The domain was not found on active threat blacklists and basic security checks passed."
-          : "Automated analysis identified risk signals such as domain heuristics or unencrypted connection.",
-        whyItMatters: isSafe
-          ? "While no immediate threats are known, a clean result does not guarantee complete safety."
-          : "Insecure or suspicious domains can expose your private data or be used for spoofing.",
-        keyIndicators: input.factors && input.factors.length > 0
-          ? input.factors.filter((f) => f.status === "DETECTED" || (f.score && f.score > 0)).map((f) => f.reason || f.name)
-          : ["Multi-source threat intelligence inspection"],
-        recommendedActions: [
-          "Avoid entering passwords or personal information unless verified.",
-          "Verify the domain before opening the website.",
-          "Prefer official websites and HTTPS connections."
-        ],
-        userSafetyMessage: "A clean result does not guarantee that a URL is completely safe. Always verify before sharing sensitive info.",
-        threatType: isSafe ? "Benign / Clean" : "Suspicious Activity",
-        severity: input.riskLevel,
-        explanation: isSafe
-          ? "The security providers did not currently identify this URL as malicious."
-          : `The security engine identified risk factors resulting in a ${input.riskLevel.toLowerCase()} risk rating.`,
-        confidenceNote: `Confidence level of ${input.confidence}% based on verified threat intelligence.`,
-        generatedAt: new Date(),
-        model: "CyberGuard Fallback Explainer",
-      };
+      return this.buildEvidenceFallback(input);
     }
+  }
+
+  /**
+   * Builds an evidence-grounded, plain-language fallback explanation when Gemini
+   * returns unparseable output. Never invents detections or alters risk scores.
+   */
+  private buildEvidenceFallback(input: SecurityAnalysisInput): AIAnalysisResult {
+    const level = (input.riskLevel || "INCONCLUSIVE").toUpperCase();
+    const ev = input.securityEvidence;
+    const indicators: string[] = [];
+    const unavailable: string[] = [];
+
+    if (ev?.safeBrowsing) {
+      if (ev.safeBrowsing.available === false || ev.safeBrowsing.status === "UNAVAILABLE" || ev.safeBrowsing.status === "ERROR") {
+        unavailable.push("Google Safe Browsing");
+      } else if (ev.safeBrowsing.threatDetected) {
+        const types = ev.safeBrowsing.threatTypes?.join(", ") || "unsafe content";
+        indicators.push(`Google Safe Browsing flagged this URL (${types}) — this is a confirmed threat warning.`);
+      }
+    }
+
+    if (ev?.urlhaus) {
+      if (ev.urlhaus.available === false || ev.urlhaus.status === "UNAVAILABLE" || ev.urlhaus.status === "ERROR") {
+        unavailable.push("URLhaus");
+      } else if (ev.urlhaus.match) {
+        indicators.push(`URLhaus reported this URL as active/known (${ev.urlhaus.threatType || "malware distribution"}).`);
+      }
+    }
+
+    if (ev?.virusTotal) {
+      if (!ev.virusTotal.available || !ev.virusTotal.checked) {
+        unavailable.push("VirusTotal");
+      } else if (ev.virusTotal.maliciousCount > 0 || ev.virusTotal.suspiciousCount > 0) {
+        const total = ev.virusTotal.totalEngines || 0;
+        const flagged = ev.virusTotal.maliciousCount + ev.virusTotal.suspiciousCount;
+        indicators.push(
+          `VirusTotal: ${flagged}${total > 0 ? ` out of ${total}` : ""} security engines flagged this URL (${ev.virusTotal.maliciousCount} malicious, ${ev.virusTotal.suspiciousCount} suspicious).`
+        );
+      }
+    }
+
+    if (ev?.urlIntelligence?.reasons && ev.urlIntelligence.reasons.length > 0) {
+      for (const reason of ev.urlIntelligence.reasons) {
+        indicators.push(`URL pattern check: ${reason}.`);
+      }
+    }
+
+    const sslStatus = ev?.sslAnalysis?.status || ev?.ssl?.status;
+    if (sslStatus === "UNAVAILABLE" || sslStatus === "ERROR") {
+      unavailable.push("SSL/TLS analysis");
+    } else if (ev?.ssl && !ev.ssl.valid) {
+      indicators.push(
+        `Connection security: ${ev.sslAnalysis?.reason || "The site does not use a valid HTTPS certificate, so data sent to it may not be encrypted."}`
+      );
+    }
+
+    if (unavailable.length > 0) {
+      indicators.push(`Unavailable checks (${unavailable.join(", ")}): results could not be verified and are not treated as clean.`);
+    }
+
+    if (indicators.length === 0 && input.factors) {
+      for (const f of input.factors) {
+        if (f.status === "DETECTED" || (f.score !== null && f.score > 0)) {
+          indicators.push(`${f.name}: ${f.reason || "Flagged during scan."}`);
+        }
+      }
+    }
+
+    const recommendationsByLevel: Record<string, string[]> = {
+      CRITICAL: [
+        "Do not open or interact with this website.",
+        "If you already entered a password or payment details, change your password immediately on the official website and monitor your account.",
+        "Run a security scan on your device if you downloaded any file from this link.",
+      ],
+      HIGH: [
+        "Avoid visiting or entering any information on this website unless you can independently verify it through an official source.",
+        "Double-check the web address for subtle misspellings or lookalike characters.",
+      ],
+      MODERATE: [
+        "Be cautious and avoid entering passwords, banking details, or personal information until the flagged concerns are resolved.",
+        "Verify the website through a trusted bookmark or official search result before proceeding.",
+      ],
+      LOW: [
+        "Review the website carefully before sharing any personal or login details.",
+        "Confirm that the web address matches the organization you expect.",
+      ],
+      SAFE: [
+        "No known threats were detected by the available checks, though no automated scan guarantees 100% safety.",
+        "Always check the web address and look for HTTPS before entering passwords or payment information.",
+      ],
+      INCONCLUSIVE: [
+        "Treat this link as unverified because one or more security checks could not complete.",
+        "Avoid entering sensitive information until you can verify the website independently.",
+      ],
+    };
+
+    const isSafe = level === "SAFE";
+    const isInconclusive = level === "INCONCLUSIVE" || input.riskScore === null;
+
+    const summary = isInconclusive
+      ? `The scan could not determine this website's safety with confidence because key checks were unavailable (${unavailable.join(", ") || "provider error"}). Treat the link as unverified and avoid sharing sensitive data.`
+      : isSafe
+      ? "No known threats were detected by the available security checks for this URL. However, clean checks do not guarantee a website is completely safe, so always verify the domain before entering sensitive details."
+      : `The scan classified this URL as ${level.toLowerCase()} risk (${input.riskScore}/100) based on the recorded security checks. ${indicators[0] || "Review the findings below before deciding whether to proceed."}`;
+
+    const whatItMeans = isInconclusive
+      ? "One or more threat-intelligence services did not return a result. Missing results mean the site's reputation is unknown, not that it is safe."
+      : isSafe
+      ? "Active threat databases did not flag this URL, and the available connection and URL structure checks did not find significant warning signs."
+      : input.overrideTriggered
+      ? `A primary security service confirmed a serious threat (${input.overrideReason || "critical detection"}), which places this URL at critical risk.`
+      : "Automated checks found one or more warning signs—such as security vendor flags, suspicious link patterns, or an unencrypted connection—that warrant caution.";
+
+    return {
+      available: true,
+      summary,
+      whatItMeans,
+      whyItMatters:
+        indicators.length > 0
+          ? "These specific check results explain why the website received its current risk rating."
+          : "All available checks completed without detecting known threats.",
+      keyIndicators:
+        indicators.length > 0
+          ? indicators
+          : ["All available threat-intelligence and connection checks returned no known warnings."],
+      recommendedActions: recommendationsByLevel[level] || recommendationsByLevel.MODERATE,
+      userSafetyMessage: isSafe
+        ? "No known threats were detected by the available checks, but this does not guarantee the website is safe."
+        : "Avoid sharing passwords, payment details, or personal information on unverified or flagged websites.",
+      threatType: isSafe ? "Benign / Clean" : isInconclusive ? "Unverified" : "Security Assessment",
+      severity: input.riskLevel,
+      explanation: whatItMeans,
+      confidenceNote: `Confidence level of ${input.confidence}% based on available intelligence.`,
+      generatedAt: new Date(),
+      model: "CyberGuard Fallback Explainer",
+    };
   }
 
   /**
