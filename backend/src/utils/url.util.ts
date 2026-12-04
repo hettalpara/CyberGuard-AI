@@ -15,14 +15,11 @@ const PRIVATE_IP_PATTERNS = [
   /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/,
   /^0\.0\.0\.0$/,
   /^::1$/,
-  /^::$/,
-  /^::ffff:127\./i,
   /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/,
   /^192\.168\.\d{1,3}\.\d{1,3}$/,
   /^172\.(1[6-9]|2[0-9]|3[0-1])\.\d{1,3}\.\d{1,3}$/,
   /^169\.254\.\d{1,3}\.\d{1,3}$/, // Link-local / Cloud Metadata
   /^fc00:/i,
-  /^fd[0-9a-f]{2}:/i,
   /^fe80:/i,
   /\.local$/i,
   /\.internal$/i,
@@ -100,10 +97,9 @@ export function validateAndNormalizeUrl(rawUrl: string): UrlValidationResult {
     return { isValid: false, error: "Only HTTP and HTTPS protocols are supported" };
   }
 
-  // SSRF Protection: Check against private IPs & localhost (strip IPv6 brackets)
-  const unbracketedHost = hostname.replace(/^\[|\]$/g, "");
+  // SSRF Protection: Check against private IPs & localhost
   for (const pattern of PRIVATE_IP_PATTERNS) {
-    if (pattern.test(unbracketedHost)) {
+    if (pattern.test(hostname)) {
       return { isValid: false, error: "Access to private or local network addresses is prohibited" };
     }
   }

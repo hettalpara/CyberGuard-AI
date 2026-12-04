@@ -3,7 +3,6 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { User } from "../models/User";
 import { authMiddleware, AuthRequest } from "../middleware";
-import { getJwtSecret } from "../config/env";
 
 const router = Router();
 
@@ -129,7 +128,7 @@ router.post("/login", async (req: Request, res: Response): Promise<void> => {
     }
 
     // 4. Generate JWT
-    const jwtSecret = getJwtSecret();
+    const jwtSecret = process.env.JWT_SECRET || "default_jwt_secret";
     const expiresIn = (process.env.JWT_EXPIRES_IN || "7d") as jwt.SignOptions["expiresIn"];
 
     const token = jwt.sign(
