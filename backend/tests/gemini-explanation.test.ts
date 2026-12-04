@@ -202,4 +202,134 @@ describe("GeminiProvider.generateSecurityExplanation", () => {
     expect(promptText).toContain("Unavailable / Unverified Providers (DO NOT treat as clean):");
     expect(promptText).toContain("Google Safe Browsing, VirusTotal, URLhaus");
   });
+
+  it("returns available: false immediately when GEMINI_API_KEY is missing", async () => {
+    delete process.env.GEMINI_API_KEY;
+    const mockFetch = vi.fn();
+    global.fetch = mockFetch as any;
+
+    const provider = new GeminiProvider();
+    const result = await provider.generateSecurityExplanation({
+      url: "https://example.com",
+      domain: "example.com",
+      riskScore: 0,
+      riskLevel: "SAFE",
+      confidence: 100,
+      factors: [],
+    });
+
+    expect(result.available).toBe(false);
+    expect(result.error).toContain("not configured");
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("does not retry or fall back on 401/403 authentication errors", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 403,
+      statusText: "Forbidden",
+      json: async () => ({ error: { message: "API key not valid" } }),
+    });
+    global.fetch = mockFetch as any;
+
+    const provider = new GeminiProvider();
+    const result = await provider.generateSecurityExplanation({
+      url: "https://example.com",
+      domain: "example.com",
+      riskScore: 0,
+      riskLevel: "SAFE",
+      confidence: 100,
+      factors: [],
+    });
+
+    expect(result.available).toBe(false);
+    expect(result.error).toContain("HTTP 403");
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to secondary model when primary model returns 503 high demand", async () => {
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        statusText: "Service Unavailable",
+        json: async () => ({ error: { message: "This model is currently experiencing high demand." } }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      summary: "Fallback model succeeded for https://example.com.",
+                      whatItMeans: "No threats found.",
+                      whyItMatters: "All checks passed.",
+                      keyIndicators: ["Google Safe Browsing: Clean"],
+                      recommendedActions: ["Verify domain before entering passwords."],
+                      userSafetyMessage: "Clean checks do not guarantee 100% safety.",
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      });
+    global.fetch = mockFetch as any;
+
+    const provider = new GeminiProvider();
+    const result = await provider.generateSecurityExplanation({
+      url: "https://example.com",
+      domain: "example.com",
+      riskScore: 0,
+      riskLevel: "SAFE",
+      confidence: 100,
+      factors: [],
+    });
+
+    expect(result.available).toBe(true);
+    expect(result.model).toBe("gemini-3.1-flash-lite");
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("handles timeout (AbortError) and rate limits (429) across all models without throwing", async () => {
+    const abortErr = new Error("The operation was aborted");
+    abortErr.name = "AbortError";
+
+    const mockFetch = vi
+      .fn()
+      .mockRejectedValueOnce(abortErr)
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        statusText: "Too Many Requests",
+        json: async () => ({ error: { message: "Quota exceeded" } }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        statusText: "Too Many Requests",
+        json: async () => ({ error: { message: "Quota exceeded" } }),
+      });
+    global.fetch = mockFetch as any;
+
+    const provider = new GeminiProvider();
+    const result = await provider.generateSecurityExplanation({
+      url: "https://example.com",
+      domain: "example.com",
+      riskScore: 0,
+      riskLevel: "SAFE",
+      confidence: 100,
+      factors: [],
+    });
+
+    expect(result.available).toBe(false);
+    expect(result.error).toContain("HTTP 429");
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+  });
 });

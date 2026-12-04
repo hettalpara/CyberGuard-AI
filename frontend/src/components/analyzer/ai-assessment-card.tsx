@@ -85,6 +85,7 @@ interface AiAssessmentCardProps {
   };
   isLoading?: boolean;
   isError?: boolean;
+  errorMessage?: string | null;
   onRetry?: () => void;
   onAskAi?: () => void;
 }
@@ -108,6 +109,7 @@ export function AiAssessmentCard({
   sslAnalysis,
   isLoading = false,
   isError = false,
+  errorMessage = null,
   onRetry,
   onAskAi,
 }: AiAssessmentCardProps) {
@@ -308,6 +310,7 @@ export function AiAssessmentCard({
                 </div>
                 <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 2 }}>
                   Your security analysis is still available below.
+                  {errorMessage ? ` (${errorMessage})` : ""}
                 </div>
               </div>
             </div>
@@ -317,6 +320,7 @@ export function AiAssessmentCard({
                 <button 
                   type="button" 
                   onClick={onRetry} 
+                  disabled={isLoading}
                   className="btn-cg primary w-full sm:w-auto"
                   style={{ fontSize: 12, height: 38, padding: "0 16px" }}
                 >

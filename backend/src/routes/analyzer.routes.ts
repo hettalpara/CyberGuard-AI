@@ -119,6 +119,15 @@ router.post("/:id/explain", authMiddleware, async (req: AuthRequest, res: Respon
 
     const aiAnalysis = await explainScanById(scanId, req.user.id);
 
+    if (!aiAnalysis.available) {
+      res.status(503).json({
+        success: false,
+        message: aiAnalysis.error || "AI explanation is temporarily unavailable.",
+        aiAnalysis,
+      });
+      return;
+    }
+
     res.status(200).json({
       success: true,
       aiAnalysis,

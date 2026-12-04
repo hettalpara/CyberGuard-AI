@@ -520,22 +520,25 @@ export async function explainScanById(scanId: string, userId: string): Promise<A
     },
   });
 
-  scan.aiAnalysis = {
-    available: aiAnalysis.available,
-    summary: aiAnalysis.summary,
-    whatItMeans: aiAnalysis.whatItMeans,
-    whyItMatters: aiAnalysis.whyItMatters,
-    threatType: aiAnalysis.threatType,
-    severity: scan.riskLevel, // strictly maintain authoritative risk level
-    explanation: aiAnalysis.explanation,
-    keyIndicators: aiAnalysis.keyIndicators,
-    recommendedActions: aiAnalysis.recommendedActions,
-    userSafetyMessage: aiAnalysis.userSafetyMessage,
-    confidenceNote: aiAnalysis.confidenceNote,
-    generatedAt: aiAnalysis.generatedAt || new Date(),
-    model: aiAnalysis.model,
-    error: aiAnalysis.error,
-  };
+  // Only persist when AI succeeded, or when no prior successful AI analysis exists
+  if (aiAnalysis.available || !scan.aiAnalysis?.available) {
+    scan.aiAnalysis = {
+      available: aiAnalysis.available,
+      summary: aiAnalysis.summary,
+      whatItMeans: aiAnalysis.whatItMeans,
+      whyItMatters: aiAnalysis.whyItMatters,
+      threatType: aiAnalysis.threatType,
+      severity: scan.riskLevel, // strictly maintain authoritative risk level
+      explanation: aiAnalysis.explanation,
+      keyIndicators: aiAnalysis.keyIndicators,
+      recommendedActions: aiAnalysis.recommendedActions,
+      userSafetyMessage: aiAnalysis.userSafetyMessage,
+      confidenceNote: aiAnalysis.confidenceNote,
+      generatedAt: aiAnalysis.generatedAt || new Date(),
+      model: aiAnalysis.model,
+      error: aiAnalysis.error,
+    };
+  }
 
   if (aiAnalysis.available && aiAnalysis.explanation) {
     scan.aiExplanation = aiAnalysis.explanation;

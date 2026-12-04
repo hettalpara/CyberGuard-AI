@@ -414,6 +414,7 @@ export default function AnalyzerPage() {
   // Gemini AI Analysis automated lifecycle states
   const [isAiExplaining, setIsAiExplaining] = useState(false);
   const [aiError, setAiError] = useState(false);
+  const [aiErrorMessage, setAiErrorMessage] = useState<string | null>(null);
 
   // Race condition and concurrency control
   const activeRequestIdRef = useRef<number>(0);
@@ -448,6 +449,7 @@ export default function AnalyzerPage() {
     setErrorMessage(null);
     setIsAiExplaining(false);
     setAiError(false);
+    setAiErrorMessage(null);
     setAnalysisState("loading");
 
     try {
@@ -476,10 +478,15 @@ export default function AnalyzerPage() {
       if (normalized.scanId) {
         setIsAiExplaining(true);
         setAiError(false);
+        setAiErrorMessage(null);
         try {
           const explainRes = await analyzerService.explainScan(normalized.scanId);
           if (currentRequestId !== activeRequestIdRef.current) return;
-          if (explainRes.data?.success && explainRes.data?.aiAnalysis) {
+          if (
+            explainRes.data?.success &&
+            explainRes.data?.aiAnalysis &&
+            explainRes.data.aiAnalysis.available !== false
+          ) {
             const aiData = explainRes.data.aiAnalysis;
             setAnalysisResult((prev) => {
               if (!prev || prev.scanId !== normalized.scanId) return prev;
@@ -497,13 +504,22 @@ export default function AnalyzerPage() {
               };
             });
             setAiError(false);
+            setAiErrorMessage(null);
           } else {
             setAiError(true);
+            setAiErrorMessage(
+              explainRes.data?.aiAnalysis?.error || "AI explanation is temporarily unavailable."
+            );
           }
-        } catch (aiErr) {
+        } catch (aiErr: any) {
           if (currentRequestId !== activeRequestIdRef.current) return;
           console.warn("[Gemini Auto-Explanation Error]:", aiErr);
           setAiError(true);
+          setAiErrorMessage(
+            aiErr?.response?.data?.message ||
+              aiErr?.response?.data?.aiAnalysis?.error ||
+              "AI explanation could not be generated."
+          );
         } finally {
           if (currentRequestId === activeRequestIdRef.current) {
             setIsAiExplaining(false);
@@ -553,9 +569,14 @@ export default function AnalyzerPage() {
     if (!analysisResult?.scanId || isAiExplaining) return;
     setIsAiExplaining(true);
     setAiError(false);
+    setAiErrorMessage(null);
     try {
       const explainRes = await analyzerService.explainScan(analysisResult.scanId);
-      if (explainRes.data?.success && explainRes.data?.aiAnalysis) {
+      if (
+        explainRes.data?.success &&
+        explainRes.data?.aiAnalysis &&
+        explainRes.data.aiAnalysis.available !== false
+      ) {
         const aiData = explainRes.data.aiAnalysis;
         setAnalysisResult((prev) => {
           if (!prev) return prev;
@@ -573,12 +594,21 @@ export default function AnalyzerPage() {
           };
         });
         setAiError(false);
+        setAiErrorMessage(null);
       } else {
         setAiError(true);
+        setAiErrorMessage(
+          explainRes.data?.aiAnalysis?.error || "AI explanation is temporarily unavailable."
+        );
       }
-    } catch (aiErr) {
+    } catch (aiErr: any) {
       console.warn("[Gemini Retry Error]:", aiErr);
       setAiError(true);
+      setAiErrorMessage(
+        aiErr?.response?.data?.message ||
+          aiErr?.response?.data?.aiAnalysis?.error ||
+          "AI explanation could not be generated."
+      );
     } finally {
       setIsAiExplaining(false);
     }
@@ -828,6 +858,7 @@ export default function AnalyzerPage() {
                         sslAnalysis={analysisResult.sslAnalysis}
                         isLoading={isAiExplaining}
                         isError={aiError}
+                        errorMessage={aiErrorMessage}
                         onRetry={handleRetryAi}
                         onAskAi={handleAskAi}
                       />
