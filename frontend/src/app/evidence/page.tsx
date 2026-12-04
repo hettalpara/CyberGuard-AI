@@ -41,6 +41,8 @@ export default function EvidencePage() {
   // Live Forensic Hasher state
   const [hasherInput, setHasherInput] = useState("");
   const [hasherResult, setHasherResult] = useState<string | null>(null);
+  const [selectedFile, setSelectedFile] = useState<{ name: string; size: number } | null>(null);
+  const [fileHashResult, setFileHashResult] = useState<string | null>(null);
   const [isHashing, setIsHashing] = useState(false);
   const [artifactName, setArtifactName] = useState("");
 
@@ -130,13 +132,16 @@ export default function EvidencePage() {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    setSelectedFile({ name: file.name, size: file.size });
+    setFileHashResult(null);
+
     try {
       setIsHashing(true);
       const arrayBuffer = await file.arrayBuffer();
       const hashBuffer = await crypto.subtle.digest("SHA-256", arrayBuffer);
       const hashArray = Array.from(new Uint8Array(hashBuffer));
       const hashHex = hashArray.map(b => b.toString(16).padStart(2, "0")).join("");
-      setHasherResult(hashHex);
+      setFileHashResult(hashHex);
 
       const newItem: EvidenceItem = {
         id: `ev-file-${Date.now().toString().slice(-6)}`,
@@ -175,169 +180,211 @@ export default function EvidencePage() {
     );
   });
 
+  const validDigestCount = evidenceList.filter((item) => /^[a-f0-9]{64}$/i.test(item.hash)).length;
+
+  const formatFileSize = (bytes: number) => {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  };
+
   return (
     <ProtectedRoute>
-      <div className="min-h-screen flex flex-col lg:flex-row bg-background">
+      <div className="app-cg">
         <Sidebar />
-        <div className="flex-1 flex flex-col min-w-0">
+        <div className="main-cg">
           <Header />
-          <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6">
+          <main className="content-cg space-y-6">
             
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            {/* Page Header */}
+            <div className="page-title-cg flex-wrap gap-4">
               <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="px-2 py-0.5 bg-primary-blue/10 text-primary-blue font-mono font-bold text-[10px] rounded border border-primary-blue/20">
-                    FORENSIC ARCHIVE
-                  </span>
-                  <span className="text-[11px] font-mono text-text-secondary">
-                    Cryptographic Integrity & Chain of Custody
-                  </span>
-                </div>
-                <h1 className="text-2xl sm:text-3xl font-mono font-bold text-text-primary tracking-tight">
-                  Evidence Management
-                </h1>
-                <p className="text-text-secondary text-xs sm:text-sm mt-0.5 max-w-2xl">
-                  Catalog, compute, and preserve verified cryptographic hashes for incident triage, forensic chain-of-custody, and legal compliance.
+                <h1>Evidence Management</h1>
+                <p>
+                  Calculate and preserve SHA-256 hashes for digital evidence and incident investigation.
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
-                <Link href="/analyzer">
-                  <Button className="bg-primary-blue hover:bg-primary-blue/90 text-white text-xs px-4 h-9 font-mono font-bold rounded-lg cursor-pointer">
-                    Scan New Target
-                  </Button>
-                </Link>
-              </div>
+              <Link href="/analyzer" className="btn-cg primary shrink-0">
+                Scan New Target
+              </Link>
             </div>
 
-            {/* Quick Metrics */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <Card className="border-border bg-card p-4">
+            {/* Summary Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <Card className="border-border bg-card p-5 shadow-xs">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono text-text-secondary uppercase">Evidence Records</span>
-                  <Fingerprint className="h-4 w-4 text-primary-blue" />
+                  <span className="text-xs font-mono text-muted-foreground uppercase">Total Evidence Records</span>
+                  <Fingerprint className="h-4 w-4 text-primary" />
                 </div>
-                <div className="mt-2 text-2xl font-mono font-bold text-text-primary">
+                <div className="mt-2 text-2xl font-mono font-bold text-foreground">
                   {evidenceList.length}
                 </div>
-                <p className="text-[11px] text-text-secondary mt-1">Cataloged threat & file artifacts</p>
+                <p className="text-[11px] text-muted-foreground mt-1">Cataloged threat &amp; file artifacts</p>
               </Card>
 
-              <Card className="border-border bg-card p-4">
+              <Card className="border-border bg-card p-5 shadow-xs">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono text-text-secondary uppercase">Hash Algorithm</span>
-                  <Lock className="h-4 w-4 text-success" />
+                  <span className="text-xs font-mono text-muted-foreground uppercase">Hash Algorithm</span>
+                  <Lock className="h-4 w-4 text-emerald-500" />
                 </div>
-                <div className="mt-2 text-2xl font-mono font-bold text-text-primary">
+                <div className="mt-2 text-2xl font-mono font-bold text-foreground">
                   SHA-256
                 </div>
-                <p className="text-[11px] text-text-secondary mt-1">NIST FIPS 180-4 standard</p>
+                <p className="text-[11px] text-muted-foreground mt-1">NIST FIPS 180-4 standard</p>
               </Card>
 
-              <Card className="border-border bg-card p-4">
+              <Card className="border-border bg-card p-5 shadow-xs">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono text-text-secondary uppercase">Integrity State</span>
-                  <ShieldCheck className="h-4 w-4 text-success" />
+                  <span className="text-xs font-mono text-muted-foreground uppercase">Integrity Status</span>
+                  <ShieldCheck className="h-4 w-4 text-primary" />
                 </div>
-                <div className="mt-2 text-2xl font-mono font-bold text-success">
-                  100% Intact
+                <div className="mt-2 text-2xl font-mono font-bold text-foreground">
+                  {loading
+                    ? "Checking..."
+                    : evidenceList.length === 0
+                    ? "No Records"
+                    : `${validDigestCount}/${evidenceList.length} Hashed`}
                 </div>
-                <p className="text-[11px] text-text-secondary mt-1">Chain of custody uncompromised</p>
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  {loading
+                    ? "Loading evidence records..."
+                    : evidenceList.length === 0
+                    ? "Compute a hash or scan a URL to begin"
+                    : "SHA-256 digests computed locally; not externally audited"}
+                </p>
               </Card>
             </div>
 
             {/* Forensic SHA-256 Hasher Tool */}
             <Card className="border-border bg-card shadow-xs overflow-hidden">
-              <CardHeader className="py-3.5 px-5 border-b border-border bg-card-elevated/40">
+              <CardHeader className="py-4 px-5 border-b border-border bg-muted/20">
                 <div className="flex items-center gap-2">
-                  <Lock className="h-4 w-4 text-primary-blue" />
-                  <CardTitle className="text-xs font-bold font-mono uppercase tracking-wider text-text-primary">
+                  <Lock className="h-4 w-4 text-primary" />
+                  <CardTitle className="text-xs font-bold font-mono uppercase tracking-wider text-foreground">
                     Real-Time SHA-256 Cryptographic Hasher
                   </CardTitle>
                 </div>
-                <CardDescription className="text-xs text-text-secondary">
-                  Compute genuine, authoritative SHA-256 hashes of suspect payloads, URLs, or files directly in your browser without transmitting raw payload data.
+                <CardDescription className="text-xs text-muted-foreground">
+                  Compute genuine SHA-256 hashes of suspect payloads, URLs, or local files directly in your browser without transmitting raw payload data.
                 </CardDescription>
               </CardHeader>
-              <CardContent className="p-5 space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {/* Text Input Hasher */}
-                  <div className="space-y-2">
-                    <label className="text-xs font-semibold text-text-primary block font-mono">
-                      Input Raw String / URL / Message
+              <CardContent className="p-5">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* Left Column: Hash Text / URL / Message */}
+                  <div className="space-y-3 flex flex-col">
+                    <label className="text-xs font-semibold text-foreground block font-mono">
+                      Hash Text / URL / Message
                     </label>
                     <input
                       type="text"
-                      placeholder="Artifact label (optional, e.g. Phishing Landing Page URL)"
+                      placeholder="Evidence label (optional, e.g. Phishing Landing Page URL)"
                       value={artifactName}
                       onChange={(e) => setArtifactName(e.target.value)}
-                      className="w-full text-xs px-3 py-1.5 rounded-md bg-card-elevated border border-border text-text-primary placeholder:text-text-secondary focus:outline-none focus:ring-1 focus:ring-primary-blue"
+                      className="w-full text-xs px-3 py-2 rounded-md bg-background border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                     />
                     <textarea
-                      rows={3}
+                      rows={4}
                       placeholder="Enter raw text, suspect link, or headers to compute SHA-256..."
                       value={hasherInput}
                       onChange={(e) => setHasherInput(e.target.value)}
-                      className="w-full text-xs p-3 rounded-md bg-card-elevated border border-border text-text-primary placeholder:text-text-secondary focus:outline-none focus:ring-1 focus:ring-primary-blue font-mono"
+                      className="w-full text-xs p-3 rounded-md bg-background border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary font-mono"
                     />
-                    <Button
-                      onClick={handleComputeHash}
-                      disabled={!hasherInput.trim() || isHashing}
-                      className="bg-primary-blue hover:bg-primary-blue/90 text-white text-xs h-8 px-4 font-mono font-medium rounded-md cursor-pointer"
-                    >
-                      {isHashing ? "Computing..." : "Generate SHA-256 Hash"}
-                    </Button>
+                    <div>
+                      <Button
+                        onClick={handleComputeHash}
+                        disabled={!hasherInput.trim() || isHashing}
+                        className="bg-primary hover:bg-primary/90 text-primary-foreground text-xs h-9 px-4 font-mono font-medium rounded-md cursor-pointer"
+                      >
+                        {isHashing ? "Computing..." : "Generate SHA-256 Hash"}
+                      </Button>
+                    </div>
+
+                    {hasherResult && (
+                      <div className="p-3 bg-muted/40 border border-border rounded-lg flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-mono uppercase text-emerald-500 font-bold block">
+                            Calculated SHA-256 Digest
+                          </span>
+                          <code className="text-xs font-mono text-foreground break-all select-all font-semibold">
+                            {hasherResult}
+                          </code>
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => copyToClipboard(hasherResult)}
+                          className="shrink-0 h-8 w-8 text-muted-foreground hover:text-foreground"
+                          title="Copy SHA-256"
+                        >
+                          {copiedHash === hasherResult ? (
+                            <Check className="h-4 w-4 text-emerald-500" />
+                          ) : (
+                            <Copy className="h-4 w-4" />
+                          )}
+                        </Button>
+                      </div>
+                    )}
                   </div>
 
-                  {/* File Upload Hasher */}
-                  <div className="space-y-2 flex flex-col justify-between">
+                  {/* Right Column: Hash Local Artifact File */}
+                  <div className="space-y-3 flex flex-col">
                     <div>
-                      <label className="text-xs font-semibold text-text-primary block font-mono">
+                      <label className="text-xs font-semibold text-foreground block font-mono">
                         Hash Local Artifact File
                       </label>
-                      <p className="text-[11px] text-text-secondary mb-3">
-                        Calculate SHA-256 checksum of suspect attachments or screenshot evidence using WebCrypto.
+                      <p className="text-[11px] text-muted-foreground mt-1">
+                        File hashing occurs locally in your browser using the WebCrypto API. Raw files are never uploaded to any server.
                       </p>
                     </div>
-                    <label className="flex flex-col items-center justify-center p-6 border-2 border-dashed border-border hover:border-primary-blue/50 rounded-lg cursor-pointer bg-card-elevated/40 hover:bg-card-elevated transition-colors">
-                      <Upload className="h-6 w-6 text-primary-blue mb-1" />
-                      <span className="text-xs font-medium text-text-primary">Select file to calculate SHA-256</span>
-                      <span className="text-[10px] text-text-secondary font-mono mt-0.5">Processes locally in memory</span>
+                    <label className="flex flex-col items-center justify-center flex-1 min-h-[150px] p-6 border-2 border-dashed border-border hover:border-primary/50 rounded-lg cursor-pointer bg-muted/20 hover:bg-muted/40 transition-colors text-center">
+                      <Upload className="h-6 w-6 text-primary mb-2" />
+                      <span className="text-xs font-medium text-foreground">Select file to calculate SHA-256</span>
+                      <span className="text-[10px] text-muted-foreground font-mono mt-1">Processes locally in browser memory</span>
                       <input
                         type="file"
                         onChange={handleFileUpload}
                         className="hidden"
                       />
                     </label>
+
+                    {selectedFile && (
+                      <div className="p-3 bg-muted/40 border border-border rounded-lg space-y-2">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-semibold text-foreground truncate">{selectedFile.name}</span>
+                          <span className="font-mono text-[11px] text-muted-foreground shrink-0">
+                            {formatFileSize(selectedFile.size)}
+                          </span>
+                        </div>
+                        {fileHashResult && (
+                          <div className="flex items-center justify-between gap-3 pt-1 border-t border-border/60">
+                            <div className="min-w-0">
+                              <span className="text-[10px] font-mono uppercase text-emerald-500 font-bold block">
+                                File SHA-256 Digest
+                              </span>
+                              <code className="text-xs font-mono text-foreground break-all select-all font-semibold">
+                                {fileHashResult}
+                              </code>
+                            </div>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => copyToClipboard(fileHashResult)}
+                              className="shrink-0 h-8 w-8 text-muted-foreground hover:text-foreground"
+                              title="Copy File SHA-256"
+                            >
+                              {copiedHash === fileHashResult ? (
+                                <Check className="h-4 w-4 text-emerald-500" />
+                              ) : (
+                                <Copy className="h-4 w-4" />
+                              )}
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
-
-                {hasherResult && (
-                  <div className="mt-3 p-3 bg-muted/60 border border-border rounded-lg flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <span className="text-[10px] font-mono uppercase text-success font-bold block">
-                        Verified SHA-256 Digest
-                      </span>
-                      <code className="text-xs font-mono text-text-primary break-all select-all font-semibold">
-                        {hasherResult}
-                      </code>
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => copyToClipboard(hasherResult)}
-                      className="shrink-0 h-8 w-8 text-text-secondary hover:text-text-primary"
-                      title="Copy SHA-256"
-                    >
-                      {copiedHash === hasherResult ? (
-                        <Check className="h-4 w-4 text-success" />
-                      ) : (
-                        <Copy className="h-4 w-4" />
-                      )}
-                    </Button>
-                  </div>
-                )}
               </CardContent>
             </Card>
 
