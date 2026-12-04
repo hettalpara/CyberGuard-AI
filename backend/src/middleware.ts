@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import { User } from "./models/User";
+import { getJwtSecret } from "./config/env";
 
 export interface AuthUserPayload {
   id: string;
@@ -38,7 +39,7 @@ export const authMiddleware = async (
       return;
     }
 
-    const jwtSecret = process.env.JWT_SECRET || "default_jwt_secret";
+    const jwtSecret = getJwtSecret();
 
     let decoded: any;
     try {

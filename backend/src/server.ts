@@ -19,11 +19,19 @@ const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:3000";
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 
-const allowedOrigins = [
-  FRONTEND_URL,
-  "http://localhost:3000",
-  "http://127.0.0.1:3000",
-].filter(Boolean);
+const extraCorsOrigins = (process.env.CORS_ORIGINS || process.env.ALLOWED_ORIGINS || "")
+  .split(",")
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+const allowedOrigins = Array.from(
+  new Set([
+    FRONTEND_URL,
+    ...extraCorsOrigins,
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+  ].filter(Boolean))
+);
 
 app.use(
   cors({
@@ -33,7 +41,7 @@ app.use(
       if (allowedOrigins.includes(origin) || process.env.NODE_ENV !== "production") {
         return callback(null, true);
       }
-      return callback(null, true); // Permissive fallback with credentials enabled
+      return callback(new Error("Not allowed by CORS"));
     },
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
