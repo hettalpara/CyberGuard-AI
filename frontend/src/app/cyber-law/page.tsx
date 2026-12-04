@@ -136,7 +136,7 @@ export default function CyberLawPage() {
                   <div style={{ fontSize: 20, fontWeight: 800, color: "var(--text)", fontFamily: "monospace" }}>
                     1930
                   </div>
-                  <p style={{ fontSize: 10, color: "var(--muted)", marginTop: 4, margin: 0 }}>
+                  <p style={{ fontSize: 10, color: "var(--muted)", margin: "4px 0 0" }}>
                     Toll-free emergency reporting for immediate financial fraud freeze.
                   </p>
                 </div>
@@ -151,7 +151,7 @@ export default function CyberLawPage() {
                   <div style={{ fontSize: 18, fontWeight: 800, color: "var(--text)", fontFamily: "monospace" }}>
                     cybercrime.gov.in
                   </div>
-                  <p style={{ fontSize: 10, color: "var(--muted)", marginTop: 4, margin: 0 }}>
+                  <p style={{ fontSize: 10, color: "var(--muted)", margin: "4px 0 0" }}>
                     Official portal for lodging cyber crime complaints online.
                   </p>
                 </div>
@@ -166,7 +166,7 @@ export default function CyberLawPage() {
                   <div style={{ fontSize: 16, fontWeight: 800, color: "var(--text)", fontFamily: "monospace" }}>
                     incident@cert-in.org.in
                   </div>
-                  <p style={{ fontSize: 10, color: "var(--muted)", marginTop: 4, margin: 0 }}>
+                  <p style={{ fontSize: 10, color: "var(--muted)", margin: "4px 0 0" }}>
                     Incident response and security notifications.
                   </p>
                 </div>
@@ -192,7 +192,12 @@ export default function CyberLawPage() {
               </div>
 
               <div className="card-body-cg" style={{ padding: 0 }}>
-                {filteredSections.map((item) => {
+                {filteredSections.length === 0 ? (
+                  <div style={{ padding: "24px 17px", textAlign: "center", fontSize: 12, color: "var(--muted)" }}>
+                    No statutory sections match &ldquo;{searchQuery}&rdquo;.
+                  </div>
+                ) : (
+                  filteredSections.map((item) => {
                   const isExpanded = expandedSection === item.section;
 
                   return (
@@ -226,7 +231,7 @@ export default function CyberLawPage() {
                           <p style={{ fontSize: 11, color: "var(--text)", lineHeight: 1.6, margin: "0 0 10px" }}>
                             {item.description}
                           </p>
-                          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, fontSize: 10 }}>
+                          <div className="grid-cg grid2-cg" style={{ gap: 10, fontSize: 10 }}>
                             <div style={{ padding: "8px 12px", background: "var(--panel)", borderRadius: 7, border: "1px solid var(--line)" }}>
                               <strong style={{ color: "var(--amber)", display: "block", marginBottom: 3 }}>Penalties</strong>
                               <span style={{ color: "var(--text)" }}>{item.penalties}</span>
@@ -240,7 +245,8 @@ export default function CyberLawPage() {
                       )}
                     </div>
                   );
-                })}
+                })
+                )}
               </div>
             </div>
 

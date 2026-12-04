@@ -32,7 +32,7 @@ const navItems = [
 ];
 
 export function Sidebar() {
-  const pathname = usePathname();
+  const pathname = usePathname() ?? "";
   const { user, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -43,7 +43,7 @@ export function Sidebar() {
     }
   };
 
-  const displayName = user?.name || user?.fullName || "Talpara Het";
+  const displayName = String(user?.name || user?.fullName || "Talpara Het");
   const displayRole = user?.role ? (user.role === "student" ? "24DCS132" : String(user.role).toUpperCase()) : "24DCS132";
   const initials = displayName
     .split(" ")

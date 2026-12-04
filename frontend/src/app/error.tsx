@@ -38,12 +38,12 @@ export default function Error({
           <AlertTriangle size={24} color="var(--red)" />
         </div>
         <h2 style={{ fontSize: 16, fontWeight: 700, margin: "0 0 8px", color: "var(--text)" }}>
-          Analysis could not be displayed.
+          This view could not be displayed.
         </h2>
         <p style={{ fontSize: 12, color: "var(--muted)", margin: "0 0 20px", lineHeight: 1.6 }}>
-          Something went wrong while processing or rendering this view. You can reload or try again. Technical error details are available in the browser console.
+          Something went wrong while loading or rendering this page. You can try again or reload the page. Technical error details are available in the browser console.
         </p>
-        <div style={{ display: "flex", justifyContent: "center", gap: 10 }}>
+        <div style={{ display: "flex", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
           <button
             type="button"
             onClick={() => reset()}
@@ -52,6 +52,16 @@ export default function Error({
           >
             <RefreshCw size={13} style={{ marginRight: 6 }} />
             <span>Try Again</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (typeof window !== "undefined") window.location.reload();
+            }}
+            className="btn-cg"
+            style={{ padding: "8px 18px", fontSize: 12 }}
+          >
+            <span>Reload Page</span>
           </button>
         </div>
       </div>
