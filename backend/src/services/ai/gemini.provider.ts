@@ -12,31 +12,30 @@ import {
   AssistantChatResult,
 } from "./ai.interface";
 
-const DEFAULT_TIMEOUT_MS = 12000;
+const DEFAULT_TIMEOUT_MS = 20000;
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
+const FALLBACK_MODELS = ["gemini-3.1-flash-lite", "gemini-flash-lite-latest"];
 
 export class GeminiProvider implements IAIProvider {
   public readonly name = "Gemini";
 
   private getApiKey(): string | null {
-    const key = process.env.GEMINI_API_KEY;
-    if (!key || key.trim() === "" || key.includes("your_gemini_api_key")) {
+    const raw = process.env.GEMINI_API_KEY;
+    if (!raw) return null;
+    const cleaned = raw.trim().replace(/^['"]|['"]$/g, "");
+    if (cleaned === "" || cleaned.includes("your_gemini_api_key")) {
       return null;
     }
-    return key.trim();
+    return cleaned;
   }
 
   private getModel(): string {
-    const configured = process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
-    if (
-      configured === "gemini-1.5-flash" ||
-      configured === "gemini-2.0-flash" ||
-      configured === "gemini-2.5-flash" ||
-      configured === "gemini-flash-latest"
-    ) {
-      return "gemini-3.5-flash-lite";
-    }
-    return configured;
+    return process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
+  }
+
+  private getCandidateModels(): string[] {
+    const primary = this.getModel();
+    return Array.from(new Set([primary, ...FALLBACK_MODELS]));
   }
 
   public isConfigured(): boolean {
@@ -44,26 +43,29 @@ export class GeminiProvider implements IAIProvider {
   }
 
   /**
-   * Internal helper to call Gemini generateContent with timeout & bounded transient retry
+   * Internal helper to call Gemini generateContent with timeout and bounded
+   * fallback across supported models when a model is temporarily overloaded
+   * (503/429) or deprecated (404). Never logs API keys or retries auth errors.
    */
   private async callGeminiApi(
     payload: Record<string, unknown>,
     timeoutMs: number = DEFAULT_TIMEOUT_MS
-  ): Promise<{ ok: boolean; status: number; data?: any; error?: string }> {
+  ): Promise<{ ok: boolean; status: number; data?: any; model?: string; error?: string }> {
     const apiKey = this.getApiKey();
     if (!apiKey) {
       return { ok: false, status: 0, error: "GEMINI_API_KEY is not configured" };
     }
 
-    const model = this.getModel();
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      model
-    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
+    const candidates = this.getCandidateModels();
     let lastError = "Request failed";
-    const maxAttempts = 2;
+    let lastStatus = 500;
 
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    for (let i = 0; i < candidates.length; i++) {
+      const model = candidates[i];
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        model
+      )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -81,11 +83,11 @@ export class GeminiProvider implements IAIProvider {
 
         if (response.ok) {
           const json = await response.json();
-          return { ok: true, status: response.status, data: json };
+          return { ok: true, status: response.status, data: json, model };
         }
 
-        // Check for rate limit or transient errors
         const status = response.status;
+        lastStatus = status;
         let errBody = "";
         try {
           const errJson: any = await response.json();
@@ -94,34 +96,28 @@ export class GeminiProvider implements IAIProvider {
           errBody = response.statusText;
         }
 
-        lastError = `Gemini API HTTP ${status}: ${errBody}`;
+        lastError = `Gemini API HTTP ${status} (${model}): ${errBody}`;
+        console.warn(`[GEMINI] ${lastError}`);
 
-        // Don't retry on 400, 401, 403, or 404
-        if (status === 400 || status === 401 || status === 403 || status === 404) {
+        // Do not retry or fall back on bad request or authentication/permission errors
+        if (status === 400 || status === 401 || status === 403) {
           return { ok: false, status, error: lastError };
-        }
-
-        // Transient error (429 or 503), retry at most once with brief pause
-        if (attempt < maxAttempts) {
-          await new Promise((r) => setTimeout(r, 400));
         }
       } catch (err: any) {
         clearTimeout(timeoutId);
         if (err.name === "AbortError") {
-          lastError = `Gemini API call timed out after ${timeoutMs}ms`;
-          // Crucial: Do NOT retry if we timed out. Prevents compounding delays.
-          break;
+          lastStatus = 504;
+          lastError = `Gemini API call (${model}) timed out after ${timeoutMs}ms`;
+          console.warn(`[GEMINI] ${lastError}`);
         } else {
-          lastError = err.message || "Network error communicating with Gemini API";
-        }
-
-        if (attempt < maxAttempts) {
-          await new Promise((r) => setTimeout(r, 400));
+          lastStatus = 502;
+          lastError = `Network error communicating with Gemini API (${model}): ${err.message || "unknown error"}`;
+          console.warn(`[GEMINI] ${lastError}`);
         }
       }
     }
 
-    return { ok: false, status: 500, error: lastError };
+    return { ok: false, status: lastStatus, error: lastError };
   }
 
   /**
@@ -423,7 +419,7 @@ CRITICAL RULES:
             ? parsed.confidenceNote.trim()
             : `Confidence level of ${input.confidence}% based on available intelligence.`,
         generatedAt: new Date(),
-        model: this.getModel(),
+        model: res.model || this.getModel(),
       };
     } catch (parseErr: any) {
       console.warn(`[GEMINI] Failed to parse structured response: ${parseErr.message}`);
